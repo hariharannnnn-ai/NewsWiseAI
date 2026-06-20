@@ -13,8 +13,11 @@ import {
   Info,
   ArrowRight,
   Award,
-  Globe
+  Globe,
+  Star,
+  ArrowLeft
 } from "lucide-react";
+import { topicsData, conceptDictionary } from "./topicsData";
 
 // Interface Definitions
 interface FlashCard {
@@ -44,16 +47,6 @@ interface SavedArticle {
   rawText?: string;
 }
 
-interface DailyDigestItem {
-  id: string;
-  headline: string;
-  source: string;
-  category: string;
-  shortSummary: string;
-  fullArticleText: string;
-  date: string;
-  readingTime: string;
-}
 
 interface RelatedArticle {
   headline: string;
@@ -332,38 +325,6 @@ const defaultPreseededArticles = (conceptName: string): Record<string, RelatedAr
   };
 };
 
-const preseededDigest: DailyDigestItem[] = [
-  {
-    id: "d1",
-    headline: "The Rise of Neuromorphic Semiconductors in Mobile Tech",
-    source: "Reuters",
-    date: "June 19, 2026",
-    category: "Technology",
-    shortSummary: "How brain-inspired chip designs cut AI processing power needs by up to 90% while running advanced foundation models natively on hand-held devices.",
-    fullArticleText: "Mobile hardware manufacturers are heavily investing in neuromorphic semiconductors. These chips mimic the human brain's neural structures, allowing for sparse processing. Instead of activating billions of transistors for a simple task, only the active paths fire. This breakthrough addresses the high energy consumption of LLMs and foundation models, ensuring absolute AI Sovereignty by executing processing tasks purely local on the device.",
-    readingTime: "3 min read"
-  },
-  {
-    id: "d2",
-    headline: "Central Banks Grapple with Inflation and repo rate adjustment",
-    source: "Economic Times",
-    date: "June 18, 2026",
-    category: "Economy",
-    shortSummary: "With global GDP growth showing structural resistance, top central bankers discuss the trade-offs of adjusting interest rates to manage persistent core inflation.",
-    fullArticleText: "Financial regulators are monitoring key indicators as GDP growth faces headwinds. Inflation remains sticky due to supply chain challenges. Central banks are debating whether to raise the repo rate or keep interest rates steady. Lowering rates prematurely could fuel consumer demand too fast, whereas keeping borrowing costs high risks triggering a recession. It's a delicate balancing act for monetary policy.",
-    readingTime: "4 min read"
-  },
-  {
-    id: "d3",
-    headline: "Deep Space Telescope Detects Atmospheric Biosignatures",
-    source: "The Hindu",
-    date: "June 17, 2026",
-    category: "Science",
-    shortSummary: "Astrophysicists discover promising signs of water vapor and carbon dioxide in the atmosphere of a nearby super-Earth planet, sparking new astronomical models.",
-    fullArticleText: "A consortium of international astronomers using next-generation space telescopes has identified atmospheric biosignatures on exoplanet Kepler-186f. Spectral analysis shows carbon dioxide, methane, and water vapor. These elements hint at active cycles, though researchers warn that geological activity could explain these outputs without biological life. This discovery pushes the boundaries of astrobiology.",
-    readingTime: "4 min read"
-  }
-];
 
 export default function Home() {
   // Input State
@@ -384,6 +345,11 @@ export default function Home() {
   
   // Navigation Tabs: Study Notes, Daily Digest, Knowledge Graph, Saved Articles (which acts as a tab now)
   const [activeTab, setActiveTab] = useState<"cards" | "digest" | "graph" | "saved">("cards");
+
+  // Topic Explorer States
+  const [activeTopic, setActiveTopic] = useState<string | null>(null);
+  const [followedTopics, setFollowedTopics] = useState<string[]>([]);
+  const [explorerFilter, setExplorerFilter] = useState<"all" | "interests">("all");
 
   // Selected Concept state for Phase 5 Concept Explorer
   const [selectedConcept, setSelectedConcept] = useState<Keyword | null>(null);
@@ -431,10 +397,22 @@ export default function Home() {
 
       const memory = localStorage.getItem("newswise_concept_memory");
       if (memory) setConceptMemory(JSON.parse(memory));
+
+      const followed = localStorage.getItem("newswise_followed_topics");
+      if (followed) setFollowedTopics(JSON.parse(followed));
     } catch (e) {
       console.error("Failed loading from local storage", e);
     }
   }, []);
+
+  const toggleFollowTopic = (topicId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const updated = followedTopics.includes(topicId)
+      ? followedTopics.filter(id => id !== topicId)
+      : [...followedTopics, topicId];
+    setFollowedTopics(updated);
+    localStorage.setItem("newswise_followed_topics", JSON.stringify(updated));
+  };
 
   // Save updates helper
   const updateSavedArticlesState = (updatedList: SavedArticle[]) => {
@@ -698,10 +676,10 @@ export default function Home() {
           </button>
           <button 
             className={`menu-link-btn ${activeTab === 'digest' ? 'active' : ''}`}
-            onClick={() => { setSelectedConcept(null); setActiveTab('digest'); }}
+            onClick={() => { setSelectedConcept(null); setActiveTopic(null); setActiveTab('digest'); }}
           >
             <Compass size={16} />
-            Daily Digest
+            Topic Explorer
           </button>
           <button 
             className={`menu-link-btn ${activeTab === 'graph' ? 'active' : ''}`}
@@ -987,35 +965,303 @@ export default function Home() {
 
               {activeTab === "digest" && (
                 <div className="digest-view-container animate-fade-in">
-                  <div className="digest-header">
-                    <h2>Daily Digest Dashboard</h2>
-                    <p>Verified, curated articles across crucial sectors. Launch the summary flow instantly.</p>
-                  </div>
-
-                  <div className="digest-grid">
-                    {preseededDigest.map((item) => (
-                      <div key={item.id} className="digest-card">
-                        <div className="digest-card-header">
-                          <span className="digest-category">{item.category}</span>
-                          <span className="digest-source">{item.source}</span>
+                  {activeTopic === null ? (
+                    <div className="topic-explorer-container">
+                      <div className="topic-explorer-header">
+                        <div className="explore-title-wrap">
+                          <h2>Explore Topics</h2>
+                          <p>Select a sector to view top news articles, key concepts, and connected knowledge networks.</p>
                         </div>
-                        <h3 className="digest-headline">{item.headline}</h3>
-                        <p className="digest-desc">{item.shortSummary}</p>
-                        <div className="digest-footer">
-                          <span className="digest-time-lbl">{item.readingTime}</span>
+
+                        {/* Personalization filter */}
+                        <div className="topic-filter-tabs">
                           <button 
-                            className="digest-learn-btn"
-                            onClick={() => {
-                              setInputValue(item.fullArticleText);
-                              handleGenerate(item.fullArticleText, item.headline);
-                            }}
+                            className={`filter-tab-btn ${explorerFilter === 'all' ? 'active' : ''}`}
+                            onClick={() => setExplorerFilter('all')}
                           >
-                            Study Article <ArrowRight size={14} />
+                            All Topics
+                          </button>
+                          <button 
+                            className={`filter-tab-btn ${explorerFilter === 'interests' ? 'active' : ''}`}
+                            onClick={() => setExplorerFilter('interests')}
+                          >
+                            My Interests ({followedTopics.length})
                           </button>
                         </div>
                       </div>
-                    ))}
-                  </div>
+
+                      {explorerFilter === 'interests' && followedTopics.length === 0 ? (
+                        <div className="interests-empty-state animate-fade-in">
+                          <h3>No followed topics yet</h3>
+                          <p>Click the star icon (★) on any topic card below to add it to your interests feed.</p>
+                        </div>
+                      ) : (
+                        <div className="topic-grid">
+                          {topicsData
+                            .filter(t => explorerFilter === 'all' || followedTopics.includes(t.id))
+                            .map((topic) => (
+                              <div 
+                                key={topic.id} 
+                                className="topic-card animate-fade-in"
+                                onClick={() => setActiveTopic(topic.id)}
+                              >
+                                <div className="topic-card-header">
+                                  <span className="topic-icon-wrap">{topic.icon}</span>
+                                  <button 
+                                    className={`topic-star-btn ${followedTopics.includes(topic.id) ? 'followed' : ''}`}
+                                    onClick={(e) => toggleFollowTopic(topic.id, e)}
+                                    title={followedTopics.includes(topic.id) ? "Remove from Interests" : "Add to Interests"}
+                                  >
+                                    <Star size={18} fill={followedTopics.includes(topic.id) ? "var(--keyword-highlight)" : "none"} />
+                                  </button>
+                                </div>
+                                <div className="topic-card-body">
+                                  <h3>{topic.title}</h3>
+                                  <div className="topic-card-concepts">
+                                    {topic.concepts.slice(0, 3).map((concept) => (
+                                      <span key={concept} className="concept-chip-mini">{concept}</span>
+                                    ))}
+                                    {topic.concepts.length > 3 && (
+                                      <span className="concept-chip-mini">+{topic.concepts.length - 3} more</span>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="topic-card-footer">
+                                  <span>Explore Topic</span>
+                                  <ArrowRight size={14} />
+                                </div>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    (() => {
+                      const currentTopic = topicsData.find(t => t.id === activeTopic);
+                      if (!currentTopic) return null;
+
+                      return (
+                        <div className="topic-view-container animate-fade-in">
+                          <div className="topic-view-back-row">
+                            <button className="topic-back-btn" onClick={() => setActiveTopic(null)}>
+                              <ArrowLeft size={14} /> Back to Topics
+                            </button>
+                          </div>
+
+                          <div className="topic-view-header">
+                            <h2 className="topic-view-title">
+                              <span>{currentTopic.icon}</span> {currentTopic.title}
+                            </h2>
+                          </div>
+
+                          {/* 1. One Insight Card */}
+                          <div className="topic-insight-card">
+                            <span className="insight-badge">Takeaway Insight</span>
+                            <p className="insight-text">&quot;{currentTopic.insight}&quot;</p>
+                          </div>
+
+                          {/* 2. Key Concepts & 3. Knowledge Graph side-by-side or layered */}
+                          <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "1.5rem", width: "100%" }}>
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "1.5rem" }}>
+                              
+                              {/* Concepts list section */}
+                              <div className="topic-concepts-section">
+                                <h4 className="topic-section-title">
+                                  <BrainCircuit size={16} className="icon-accent" /> Key Concepts
+                                </h4>
+                                <div className="concept-chips-grid">
+                                  {currentTopic.concepts.map((concept) => (
+                                    <button 
+                                      key={concept} 
+                                      className="concept-chip-interactive"
+                                      onClick={() => {
+                                        const details = getConceptDetails(concept);
+                                        setSelectedConcept(details);
+                                      }}
+                                    >
+                                      {concept}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {/* Knowledge Graph section */}
+                              <div className="topic-graph-section">
+                                <h4 className="topic-section-title">
+                                  <Compass size={16} className="icon-accent" /> Topic Knowledge Graph
+                                </h4>
+                                <div className="topic-graph-canvas-wrap">
+                                  <svg className="topic-graph-svg" viewBox="0 0 500 360">
+                                    <defs>
+                                      <filter id="glow-topic" x="-20%" y="-20%" width="140%" height="140%">
+                                        <feGaussianBlur stdDeviation="5" result="blur" />
+                                        <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                                      </filter>
+                                    </defs>
+
+                                    {/* Render Edges */}
+                                    {currentTopic.concepts.map((concept, idx) => {
+                                      const theta = (idx * 2 * Math.PI) / currentTopic.concepts.length;
+                                      const R = 110;
+                                      const x = 250 + Math.cos(theta) * R;
+                                      const y = 180 + Math.sin(theta) * R;
+                                      return (
+                                        <line 
+                                          key={`edge-${idx}`}
+                                          x1={250}
+                                          y1={180}
+                                          x2={x}
+                                          y2={y}
+                                          className="graph-edge"
+                                        />
+                                      );
+                                    })}
+
+                                    {/* Render Outer Concept Nodes */}
+                                    {currentTopic.concepts.map((concept, idx) => {
+                                      const theta = (idx * 2 * Math.PI) / currentTopic.concepts.length;
+                                      const R = 110;
+                                      const x = 250 + Math.cos(theta) * R;
+                                      const y = 180 + Math.sin(theta) * R;
+                                      return (
+                                        <g 
+                                          key={`node-${idx}`} 
+                                          className="graph-node-group"
+                                          onClick={() => {
+                                            const details = getConceptDetails(concept);
+                                            setSelectedConcept(details);
+                                          }}
+                                        >
+                                          <circle 
+                                            cx={x}
+                                            cy={y}
+                                            r={12}
+                                            className="graph-node-concept"
+                                          />
+                                          <text 
+                                            x={x}
+                                            y={y + 24}
+                                            className="graph-node-label-concept"
+                                            textAnchor="middle"
+                                          >
+                                            {concept}
+                                          </text>
+                                        </g>
+                                      );
+                                    })}
+
+                                    {/* Render Center Topic Node */}
+                                    <circle 
+                                      cx={250}
+                                      cy={180}
+                                      r={22}
+                                      className="graph-node-center"
+                                    />
+                                    <text 
+                                      x={250}
+                                      y={184}
+                                      className="graph-node-label-center"
+                                      textAnchor="middle"
+                                    >
+                                      {currentTopic.icon}
+                                    </text>
+                                  </svg>
+                                </div>
+                              </div>
+
+                            </div>
+                          </div>
+
+                          {/* 4. Top Articles section */}
+                          <div className="topic-articles-section">
+                            <h4 className="topic-section-title" style={{ marginBottom: "1rem" }}>
+                              <Globe size={16} className="icon-accent" /> Top Related Articles
+                            </h4>
+                            
+                            <div className="topic-articles-columns">
+                              {/* Economic Times Column */}
+                              <div className="source-column">
+                                <div className="source-column-header">
+                                  <span>Economic Times</span>
+                                  <span className="source-count-badge">3 articles</span>
+                                </div>
+                                {currentTopic.articles["Economic Times"].map((article, idx) => (
+                                  <div key={idx} className="source-article-card animate-fade-in">
+                                    <div className="article-card-meta">
+                                      <span>{article.date}</span>
+                                      <span>{article.readingTime}</span>
+                                    </div>
+                                    <h5 className="article-card-headline">{article.headline}</h5>
+                                    <p className="article-card-desc">{article.shortDescription}</p>
+                                    <div className="article-card-footer">
+                                      <button 
+                                        className="article-study-btn"
+                                        onClick={() => handleGenerate(article.fullText, article.headline)}
+                                      >
+                                        Study Article <ArrowRight size={12} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+
+                              {/* The Hindu Column */}
+                              <div className="source-column">
+                                <div className="source-column-header">
+                                  <span>The Hindu</span>
+                                  <span className="source-count-badge">3 articles</span>
+                                </div>
+                                {currentTopic.articles["The Hindu"].map((article, idx) => (
+                                  <div key={idx} className="source-article-card animate-fade-in">
+                                    <div className="article-card-meta">
+                                      <span>{article.date}</span>
+                                      <span>{article.readingTime}</span>
+                                    </div>
+                                    <h5 className="article-card-headline">{article.headline}</h5>
+                                    <p className="article-card-desc">{article.shortDescription}</p>
+                                    <div className="article-card-footer">
+                                      <button 
+                                        className="article-study-btn"
+                                        onClick={() => handleGenerate(article.fullText, article.headline)}
+                                      >
+                                        Study Article <ArrowRight size={12} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+
+                              {/* New York Times Column */}
+                              <div className="source-column">
+                                <div className="source-column-header">
+                                  <span>New York Times</span>
+                                  <span className="source-count-badge">3 articles</span>
+                                </div>
+                                {currentTopic.articles["New York Times"].map((article, idx) => (
+                                  <div key={idx} className="source-article-card animate-fade-in">
+                                    <div className="article-card-meta">
+                                      <span>{article.date}</span>
+                                      <span>{article.readingTime}</span>
+                                    </div>
+                                    <h5 className="article-card-headline">{article.headline}</h5>
+                                    <p className="article-card-desc">{article.shortDescription}</p>
+                                    <div className="article-card-footer">
+                                      <button 
+                                        className="article-study-btn"
+                                        onClick={() => handleGenerate(article.fullText, article.headline)}
+                                      >
+                                        Study Article <ArrowRight size={12} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()
+                  )}
                 </div>
               )}
 
@@ -1805,83 +2051,199 @@ export default function Home() {
           background-color: rgba(255, 180, 84, 0.1);
         }
 
-        /* Daily Digest Styling */
-        .digest-header {
-          margin-bottom: 1.5rem;
+        /* Topic Explorer Styling */
+        .topic-explorer-container {
+          margin-bottom: 2rem;
         }
 
-        .digest-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-          gap: 1.25rem;
-        }
-
-        .digest-card {
-          background-color: var(--card-bg);
-          border: 1px solid var(--border-color);
-          border-radius: 10px;
-          padding: 1.25rem;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          transition: var(--transition-smooth);
-        }
-
-        .digest-card:hover {
-          border-color: var(--accent-color);
-        }
-
-        .digest-card-header {
-          display: flex;
-          justify-content: space-between;
-          font-size: 0.7rem;
-          margin-bottom: 0.5rem;
-        }
-
-        .digest-category {
-          color: var(--accent-color);
-          font-weight: 600;
-        }
-
-        .digest-source {
-          color: var(--secondary-text);
-        }
-
-        .digest-headline {
-          font-size: 1rem;
-          font-weight: 600;
-          color: var(--primary-text);
-          margin-bottom: 0.75rem;
-          line-height: 1.4;
-        }
-
-        .digest-desc {
-          font-size: 0.8rem;
-          color: var(--secondary-text);
-          margin-bottom: 1.25rem;
-          line-height: 1.5;
-        }
-
-        .digest-footer {
+        .topic-explorer-header {
           display: flex;
           justify-content: space-between;
           align-items: center;
-          border-top: 1px solid var(--border-color);
-          padding-top: 0.75rem;
+          margin-bottom: 2rem;
+          flex-wrap: wrap;
+          gap: 1rem;
         }
 
-        .digest-time-lbl {
-          font-size: 0.7rem;
+        .explore-title-wrap h2 {
+          font-size: 1.75rem;
+          font-weight: 700;
+          color: var(--primary-text);
+          background: linear-gradient(90deg, var(--primary-text), #c9d1d9);
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+        }
+
+        .explore-title-wrap p {
+          font-size: 0.9rem;
           color: var(--secondary-text);
+          margin-top: 0.25rem;
         }
 
-        .digest-learn-btn {
+        /* Filter Tab Bar */
+        .topic-filter-tabs {
+          display: flex;
+          background-color: rgba(22, 27, 34, 0.6);
+          border: 1px solid var(--border-color);
+          border-radius: 8px;
+          padding: 0.25rem;
+        }
+
+        .filter-tab-btn {
+          background: none;
+          border: none;
+          color: var(--secondary-text);
+          padding: 0.5rem 1rem;
+          font-size: 0.85rem;
+          font-weight: 500;
+          cursor: pointer;
+          border-radius: 6px;
+          transition: var(--transition-smooth);
+        }
+
+        .filter-tab-btn.active {
+          background-color: var(--accent-color);
+          color: #0d1117;
+        }
+
+        /* Topic Grid */
+        .topic-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+          gap: 1.5rem;
+        }
+
+        .topic-card {
+          background-color: var(--card-bg);
+          border: 1px solid var(--border-color);
+          border-radius: 12px;
+          padding: 1.5rem;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          position: relative;
+          cursor: pointer;
+          transition: var(--transition-smooth);
+        }
+
+        .topic-card:hover {
+          transform: translateY(-4px);
+          border-color: var(--accent-color);
+          box-shadow: 0 8px 24px rgba(79, 157, 255, 0.1);
+        }
+
+        .topic-card-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          margin-bottom: 1rem;
+        }
+
+        .topic-icon-wrap {
+          font-size: 2.25rem;
+        }
+
+        .topic-star-btn {
+          background: none;
+          border: none;
+          color: var(--secondary-text);
+          cursor: pointer;
+          padding: 0.25rem;
+          transition: var(--transition-smooth);
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .topic-star-btn:hover {
+          color: var(--keyword-highlight);
+          background-color: rgba(255, 180, 84, 0.1);
+        }
+
+        .topic-star-btn.followed {
+          color: var(--keyword-highlight);
+        }
+
+        .topic-card-body h3 {
+          font-size: 1.15rem;
+          font-weight: 600;
+          color: var(--primary-text);
+          margin-bottom: 0.5rem;
+        }
+
+        .topic-card-concepts {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.4rem;
+          margin-bottom: 1rem;
+        }
+
+        .concept-chip-mini {
+          font-size: 0.7rem;
+          background-color: rgba(48, 54, 61, 0.4);
+          color: var(--secondary-text);
+          padding: 0.2rem 0.5rem;
+          border-radius: 4px;
+          border: 1px solid rgba(48, 54, 61, 0.8);
+        }
+
+        .topic-card-footer {
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          color: var(--accent-color);
+          font-size: 0.8rem;
+          font-weight: 500;
+          gap: 0.25rem;
+          opacity: 0.8;
+          transition: var(--transition-smooth);
+        }
+
+        .topic-card:hover .topic-card-footer {
+          opacity: 1;
+        }
+
+        /* Blank state interests */
+        .interests-empty-state {
+          text-align: center;
+          padding: 4rem 2rem;
+          border: 1px dashed var(--border-color);
+          border-radius: 12px;
+          background-color: rgba(22, 27, 34, 0.3);
+        }
+
+        .interests-empty-state h3 {
+          color: var(--primary-text);
+          margin-bottom: 0.5rem;
+          font-size: 1.2rem;
+        }
+
+        .interests-empty-state p {
+          color: var(--secondary-text);
+          font-size: 0.85rem;
+        }
+
+        /* Dedicated Topic View */
+        .topic-view-container {
+          display: flex;
+          flex-direction: column;
+          gap: 2rem;
+        }
+
+        .topic-view-back-row {
+          display: flex;
+          align-items: center;
+          gap: 1rem;
+        }
+
+        .topic-back-btn {
           background: none;
           border: 1px solid var(--border-color);
-          color: var(--primary-text);
-          border-radius: 6px;
+          color: var(--secondary-text);
           padding: 0.4rem 0.8rem;
-          font-size: 0.75rem;
+          border-radius: 6px;
+          font-size: 0.8rem;
           cursor: pointer;
           display: flex;
           align-items: center;
@@ -1889,9 +2251,293 @@ export default function Home() {
           transition: var(--transition-smooth);
         }
 
-        .digest-learn-btn:hover {
+        .topic-back-btn:hover {
+          color: var(--primary-text);
+          border-color: var(--accent-color);
+          background-color: rgba(79, 157, 255, 0.05);
+        }
+
+        .topic-view-title {
+          font-size: 1.75rem;
+          font-weight: 700;
+          color: var(--primary-text);
+          display: flex;
+          align-items: center;
+          gap: 0.75rem;
+          margin-top: 0.5rem;
+        }
+
+        /* Insight Card styling */
+        .topic-insight-card {
+          background: linear-gradient(135deg, rgba(22, 27, 34, 0.8) 0%, rgba(255, 180, 84, 0.05) 100%);
+          border: 1px solid rgba(255, 180, 84, 0.25);
+          box-shadow: 0 4px 20px rgba(255, 180, 84, 0.03);
+          border-radius: 12px;
+          padding: 1.5rem;
+          position: relative;
+          overflow: hidden;
+        }
+
+        .topic-insight-card::before {
+          content: "";
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 4px;
+          height: 100%;
+          background-color: var(--keyword-highlight);
+        }
+
+        .insight-badge {
+          display: inline-block;
+          font-size: 0.65rem;
+          font-weight: 600;
+          text-transform: uppercase;
+          color: var(--keyword-highlight);
+          background-color: rgba(255, 180, 84, 0.1);
+          padding: 0.2rem 0.6rem;
+          border-radius: 4px;
+          margin-bottom: 0.75rem;
+          border: 1px solid rgba(255, 180, 84, 0.2);
+        }
+
+        .insight-text {
+          font-size: 0.95rem;
+          color: var(--primary-text);
+          line-height: 1.5;
+          font-style: italic;
+        }
+
+        /* Concept Chips section */
+        .topic-concepts-section {
+          background-color: rgba(22, 27, 34, 0.5);
+          border: 1px solid var(--border-color);
+          border-radius: 12px;
+          padding: 1.25rem;
+        }
+
+        .topic-section-title {
+          font-size: 0.95rem;
+          font-weight: 600;
+          color: var(--primary-text);
+          margin-bottom: 0.75rem;
+          display: flex;
+          align-items: center;
+          gap: 0.5rem;
+        }
+
+        .concept-chips-grid {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.5rem;
+        }
+
+        .concept-chip-interactive {
+          font-size: 0.8rem;
+          background-color: var(--card-bg);
+          color: var(--primary-text);
+          border: 1px solid var(--border-color);
+          padding: 0.4rem 0.8rem;
+          border-radius: 20px;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          gap: 0.4rem;
+          transition: var(--transition-smooth);
+        }
+
+        .concept-chip-interactive:hover {
+          border-color: var(--accent-color);
+          background-color: rgba(79, 157, 255, 0.08);
+          transform: scale(1.03);
+        }
+
+        /* SVG Graph styling */
+        .topic-graph-section {
+          background-color: var(--card-bg);
+          border: 1px solid var(--border-color);
+          border-radius: 12px;
+          padding: 1.5rem;
+        }
+
+        .topic-graph-canvas-wrap {
+          border: 1px solid rgba(48, 54, 61, 0.5);
+          background-color: #080b0f;
+          border-radius: 8px;
+          overflow: hidden;
+          margin-top: 0.5rem;
+        }
+
+        .topic-graph-svg {
+          width: 100%;
+          height: auto;
+          display: block;
+        }
+
+        /* SVG interactive styling */
+        .graph-edge {
+          stroke: rgba(79, 157, 255, 0.2);
+          stroke-width: 1.5;
+          stroke-dasharray: 4;
+          animation: dashEdge 20s linear infinite;
+        }
+
+        @keyframes dashEdge {
+          to {
+            stroke-dashoffset: -40;
+          }
+        }
+
+        .graph-node-center {
+          fill: #080b0f;
+          stroke: var(--accent-color);
+          stroke-width: 3;
+          cursor: pointer;
+          filter: drop-shadow(0 0 8px rgba(79, 157, 255, 0.5));
+          transition: var(--transition-smooth);
+        }
+
+        .graph-node-center:hover {
+          stroke-width: 4;
+          r: 28;
+        }
+
+        .graph-node-concept {
+          fill: #161b22;
+          stroke: var(--border-color);
+          stroke-width: 2;
+          cursor: pointer;
+          transition: var(--transition-smooth);
+        }
+
+        .graph-node-concept:hover {
+          stroke: var(--keyword-highlight);
+          fill: rgba(255, 180, 84, 0.1);
+          r: 16;
+          filter: drop-shadow(0 0 6px rgba(255, 180, 84, 0.4));
+        }
+
+        .graph-node-label-center {
+          fill: var(--primary-text);
+          font-size: 0.8rem;
+          font-weight: 600;
+          pointer-events: none;
+        }
+
+        .graph-node-label-concept {
+          fill: var(--secondary-text);
+          font-size: 0.75rem;
+          pointer-events: none;
+          transition: var(--transition-smooth);
+        }
+
+        .graph-node-concept:hover + .graph-node-label-concept,
+        .graph-node-group:hover .graph-node-label-concept {
+          fill: var(--primary-text);
+          font-weight: 500;
+        }
+
+        /* Responsive Columns for Articles */
+        .topic-articles-columns {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 1.5rem;
+        }
+
+        @media (min-width: 1024px) {
+          .topic-articles-columns {
+            grid-template-columns: repeat(3, 1fr);
+          }
+        }
+
+        .source-column {
+          display: flex;
+          flex-direction: column;
+          gap: 1rem;
+        }
+
+        .source-column-header {
+          font-size: 0.9rem;
+          font-weight: 600;
+          color: var(--primary-text);
+          border-bottom: 2px solid var(--border-color);
+          padding-bottom: 0.5rem;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+        }
+
+        .source-count-badge {
+          font-size: 0.7rem;
+          background-color: var(--border-color);
+          color: var(--secondary-text);
+          padding: 0.1rem 0.4rem;
+          border-radius: 10px;
+        }
+
+        .source-article-card {
+          background-color: var(--card-bg);
+          border: 1px solid var(--border-color);
+          border-radius: 8px;
+          padding: 1rem;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          gap: 0.75rem;
+          min-height: 180px;
+          transition: var(--transition-smooth);
+        }
+
+        .source-article-card:hover {
+          border-color: rgba(79, 157, 255, 0.4);
+          transform: scale(1.01);
+        }
+
+        .article-card-meta {
+          display: flex;
+          justify-content: space-between;
+          font-size: 0.65rem;
+          color: var(--secondary-text);
+        }
+
+        .article-card-headline {
+          font-size: 0.9rem;
+          font-weight: 600;
+          color: var(--primary-text);
+          line-height: 1.4;
+        }
+
+        .article-card-desc {
+          font-size: 0.75rem;
+          color: var(--secondary-text);
+          line-height: 1.5;
+        }
+
+        .article-card-footer {
+          display: flex;
+          justify-content: flex-end;
+          border-top: 1px solid rgba(48, 54, 61, 0.4);
+          padding-top: 0.5rem;
+          margin-top: auto;
+        }
+
+        .article-study-btn {
+          background: none;
+          border: 1px solid var(--border-color);
+          color: var(--primary-text);
+          padding: 0.3rem 0.6rem;
+          font-size: 0.7rem;
+          border-radius: 4px;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          gap: 0.25rem;
+          transition: var(--transition-smooth);
+        }
+
+        .article-study-btn:hover {
           background-color: var(--accent-color);
-          color: #000;
+          color: #0d1117;
           border-color: var(--accent-color);
         }
 
@@ -2501,6 +3147,20 @@ export default function Home() {
 
 // Custom concept explainer lookup helper (Phase 3 & 5 details map)
 function getConceptDetails(term: string): Keyword {
+  // Check our imported static concepts database first
+  const detail = conceptDictionary[term];
+  if (detail) {
+    return {
+      term: detail.term,
+      meaning: detail.meaning,
+      simpleExplanation: detail.simpleExplanation,
+      example: detail.example,
+      relatedConcepts: detail.relatedConcepts,
+      parents: detail.parents,
+      children: detail.children
+    };
+  }
+
   const dictionary: Record<string, Keyword> = {
     "Artificial Intelligence": {
       term: "Artificial Intelligence",
